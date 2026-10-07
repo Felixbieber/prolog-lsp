@@ -1,3 +1,8 @@
+:- module(
+             test_jsonparser,
+             [run_tests_parser/0]
+         ).
+
 :- use_module('../deps/json_parser', [json_write/2, json_parse/2]).
 
 % tests for deps/json_parser.pl
@@ -9,7 +14,10 @@
 run_tests_parser :-
     test_parse,
     test_write,
-    test_write_and_read.
+    test_write_and_read,
+    write('all parser tests successful.'),
+    nl,
+    nl.
 
 
 %% test_parse

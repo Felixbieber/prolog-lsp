@@ -1,7 +1,10 @@
+:- module(
+             test_io,
+             [run_tests_io/0]
+         ).
+
 :- use_module('../src/lsp_io', [
                                    read_message/1,
-                                   read_message/2,
-                                   send_message/1,
                                    send_message/2
                                ]).
 :- use_module('../src/lsp_utils', [read_stream_to_bytes/2]).
@@ -16,8 +19,11 @@
 
 run_tests_io :-
     test_read_message,
-    test_send_message.
-
+    test_send_message,
+    write('all io tests successful.'),
+    nl,
+    nl.
+    
 
 %% test_read_message
 %
