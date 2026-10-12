@@ -1,30 +1,144 @@
 :- module(
              lsp_messages,
-             [process_message/2]
+             [process_message/2,
+              build_notification/3,
+              build_request/4]
          ).
 
 :- use_module(library(lists)).
 :- use_module('../src/lsp_handlers', [retrieve_handler/2]).
-:- use_module('../src/lsp_dispatch', [dispatch_request/3, dispatch_notification/2]).
+:- use_module('../src/lsp_dispatch', [dispatch_request/3, dispatch_notification/2, dispatch_response/3]).
+
+:- dynamic is_initialized/0.
+:- dynamic is_shutdown/0.
 
 % module for processing LSP-Messages
 
 % ----------
 
+% processing messages received by the client
+
 %% process_message(+Message, -Reply)
 %
-% checks whether Message is a request or
-% a notification and calls the corresponding
-% predicate.
+% Checks whether the server has been initialized
+% and calls the corresponding predicate.
+%
+% If Message is an exit message -> Reply is 'exit'
+% If Message is a notification or a response to a
+% request by the server -> Reply is 'ignore'
+% Otherwise, Reply is the response to Message or
+% an error message
 
 process_message(json(Message), Reply) :-
     (
+        is_initialized
+    ->
+        handle_initialized(Message, Reply)
+    ;
+        handle_uninitialized(Message, Reply)
+    ).
+
+% handle_initialized(+Method, +Message, -Reply)
+%
+% Checks whether Message is an exit message, a shutdown
+% message, or whether the server is already in shutdown.
+% If Method is 'exit' -> Reply is set to 'exit'.
+% If Method is 'shutdown' or is_shutdown is true
+% -> handle_shutdown/3 is called.
+% If Message has no method -> process_client_response/1
+% is called and Reply is 'ignore'.
+% In all other cases route_message/2 is called.
+
+handle_initialized(Message, Reply) :-
+    member(method=string(Method), Message),
+    !,
+    (
+        Method == 'exit'
+    ->
+        Reply = exit
+    ;
+        ( is_shutdown ; Method == 'shutdown' )
+    ->
+        handle_shutdown(Method, Message, Reply)
+    ;
+        route_message(Message, Reply)
+    ).
+handle_initialized(Message, Reply) :-
+    process_client_response(Message),
+    Reply = ignore.
+
+% handle_uninitialized(+Method, +Message, -Reply)
+%
+% Called for all messages until the server has been initialized.
+% If Method is 'initialize', the request is processed normally
+% and is_initialzied is set to true.
+% If Method is 'exit', Reply is set to 'exit'.
+% If Message is any other request, Reply is an error message.
+% If Message is any other notification, Reply is set to 'ignore'.
+
+handle_uninitialized(Message, Reply) :-
+    (
+        member(method=string(Method), Message)
+    ;
+        Method = 'unknown'
+    ),
+    handle_uninitialized(Method, Message, Reply).
+handle_uninitialized('initialize', Message, Reply) :-
+    process_request(Message, Reply),
+    assertz(is_initialized).
+handle_uninitialized('exit', _, Reply) :-
+    Reply = exit.
+handle_uninitialized(_, Message, Reply) :-
+    (
+        member(id=number(_), Message)
+    ->
+        build_error(Message, -32002, 'Server has not been initialized.', Reply)
+    ;
+        Reply = ignore
+    ).
+
+% handle_shutdown(+Method, +Message, -Reply)
+%
+% if Method is 'shutdown' -> Reply is response with null
+% if Method is any other method and Message is a request
+% -> Reply is error message
+% if Method is any other method and Message is a notification
+% -> Reply is 'ignore'
+
+handle_shutdown('shutdown', Message, Reply) :-
+    !,
+    build_response(Message, @(null), Reply),
+    assertz(is_shutdown),
+    delete(Message, id=number(_), Newmessage),
+    route_message(Newmessage, _).
+handle_shutdown(_, Message, Reply) :-
+    (
+        member(id=number(_), Message)
+    ->
+        build_error(Message, -32600, 'Server is already in shutdown', Reply)
+    ;
+        Reply = ignore
+    ).
+
+% route_message(+Message, -Reply)
+%
+% checks whether Message is a request,
+% a notification or a special message
+% and calls the corresponding predicate
+
+route_message(Message, Reply) :-
+    (
+        member(method=string(Method), Message),
+        sub_atom(Method, 0, 2, _, '$/')
+    ->
+        process_special_message(Message, Reply)
+    ;
         member(id=number(_), Message)
     ->
         process_request(Message, Reply)
     ;
         process_notification(Message),
-        Reply = none
+        Reply = ignore
     ).
 
 % process_request(+Message, -Reply)
@@ -73,10 +187,58 @@ process_request(Message, Reply) :-
 
 process_notification(Message) :-
     member(method=string(Method), Message),
-    retrieve_handler(Method, Handler),
-    member(params=json(Params), Message),
-    dispatch_notification(Handler, Params).
+    (
+        retrieve_handler(Method, Handler)
+    ->
+        (
+            member(params=json(Params), Message)
+        ->
+            true
+        ;
+            Params = []
+        ),
+        dispatch_notification(Handler, Params)
+    ).
 
+
+%% process_client_response(+Message)
+%
+% retrieves the handler registered for 'response',
+% checks whether the client response is a result or
+% an error, and then calls the dispatcher.
+% The answer is dispatched either with a result()
+% or an error() wrapper
+
+process_client_response(Message) :-
+    (
+        retrieve_handler('response', Handler)
+    ->
+        member(id=number(Id), Message),
+        (
+            member(result=Response, Message)
+        ->
+            dispatch_response(Handler, Id, result(Response))
+        ;
+            member(error=Error, Message),
+            dispatch_response(Handler, Id, error(Error))
+        )
+    ).
+
+
+% process_special_message(Message, Reply)
+%
+% processes messages with methods staring with $/
+% if Message is a request -> Reply is an errormessage
+% if Message is a notification -> Reply is 'ignore'
+
+process_special_message(Message, Reply) :-
+    (
+        member(id=number(_), Message)
+    ->
+        build_error(Message, -32601, 'No handler registered for this method.', Reply)
+    ;
+        Reply = ignore
+    ).
 
 % build_response(+Message, +Rawreply, -Reply)
 %
@@ -113,5 +275,38 @@ build_error(Message, Code, Errormessage, Reply) :-
             jsonrpc=string(Version),
             id=number(Id),
             error=Errorresponse
+        ]
+    ).
+
+
+% ----------
+
+% processing messages to be send to the client
+
+%% build_notification(+Method, +Params, -Message)
+%
+% Message is a notification containing Method and Params
+
+build_notification(Method, Params, Message) :-
+    Message = json(
+        [
+            jsonrpc=string('2.0'),
+            method=string(Method),
+            params=json(Params)
+        ]
+    ).
+
+
+%% build_request(+Id, +Method, +Params, -Message)
+%
+% Message is a request containing Id, Method and Params
+
+build_request(Id, Method, Params, Message) :-
+    Message = json(
+        [
+            jsonrpc=string('2.0'),
+            id=number(Id),
+            method=string(Method),
+            params=json(Params)
         ]
     ).

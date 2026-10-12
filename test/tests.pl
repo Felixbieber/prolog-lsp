@@ -15,8 +15,8 @@
                             ]).
 
 run_tests :-
-    run_tests_handlers,
-    run_tests_io,
     run_tests_parser,
+    run_tests_io,
+    run_tests_handlers,
     run_tests_messages,
     write('all tests successful.').
