@@ -14,7 +14,12 @@
                                 run_tests_messages/0
                             ]).
 
+:- use_module('../src/lsp_logging', [
+                                   set_log_level/1
+                               ]).
+
 run_tests :-
+    set_log_level(0),
     run_tests_parser,
     run_tests_io,
     run_tests_handlers,

@@ -1,0 +1,124 @@
+:- module(
+             lsp,
+             [lsp_start/0,
+              lsp_register_handler/2,
+              lsp_delete_handler/1,
+              lsp_send_request/3,
+              lsp_send_notification/2,
+              lsp_log/3,
+              lsp_log_level/1
+              ]
+         ).
+
+:- use_module('../src/lsp_server', [
+                                   server_loop/0
+                               ]).
+
+:- use_module('../src/lsp_handlers', [
+                                register_handler/2,
+                                delete_handler/1
+                            ]).
+
+:- use_module('../src/lsp_messages', [
+                                   build_notification/3,
+                                   build_request/4
+                               ]).
+
+:- use_module('../src/lsp_io', [
+                                   send_message/1
+                               ]).
+
+:- use_module('../src/lsp_logging', [
+                                   log_message/3,
+                                   set_log_level/1
+                               ]).
+
+% module containing all API predicates
+
+% ----------
+
+%% lsp_start
+%
+% starts the server loop
+
+lsp_start :-
+    log_message('Starting server...~n', [], 3),
+    retractall(lsp_messages:is_initialized),
+    retractall(lsp_messages:is_shutdown),
+    server_loop,
+    format(user_error, 'Shutting down server...~n', []),
+    halt(0).
+
+
+%% lsp_register_handler(+Method, +Predicate)
+%
+% registers Predicate to be called when the client
+% sends a message with Method.
+% Predicate must be in the same module as the 
+% lsp_register_handler call and must have the following
+% format:
+% If Method is a request -> predicate_name(+Params, -Reply),
+% where reply must have a type wrapper
+% If Method is a notification -> predicate_name(+Params) 
+% Params is given as a list of parameters with type wrappers
+% (example: [key=string(value),key2=number(value2)])
+
+lsp_register_handler(Method, Predicate) :-
+    register_handler(Method, Predicate).
+
+%% lsp_delete_handler(+Method)
+%
+% removes the handler associated with Method
+
+lsp_delete_handler(Method) :-
+    delete_handler(Method).
+
+
+%% lsp_send_request(+Id, +Method, +Params)
+%
+% sends a request that includes Id, Method and Params to the
+% client. Params must be a list and include type wrappers.
+% Example:
+% lsp_send_request(42, methodname, [key=string(value)])
+lsp_send_request(Id, Method, Params) :-
+    build_request(Id, Method, Params, Message),
+    send_message(Message).
+
+%% lsp_send_notification(+Method, +Params)
+%
+% sends a notification that includes Method and Params to the
+% client. Params must be a list and include type wrappers.
+% Example:
+% lsp_send_notification(methodname, [key=string(value)])
+
+lsp_send_notification(Method, Params) :-
+    build_notification(Method, Params, Message),
+    send_message(Message).
+
+
+%% lsp_log(+Message, +Args, +Level)
+%
+% Creates a message out of Message and Args
+% and logs it. If Level is within the log level
+% set in lsp_log_level, the message is send to the
+% client as well.
+
+lsp_log(Message, Args, Level) :-
+    log_message(Message, Args, Level).
+
+%% lsp_log_level(+Level)
+%
+% Sets the current log level to Level.
+% Log messages that have a log level smaller or equal to
+% Level are logged and send to the client as log messages.
+% Log messages that have a log level greater than Level
+% are only logged locally.
+% Options are:
+% 0 - None
+% 1 - Error
+% 2 - Warning
+% 3 - Info (Default)
+% 4 - Log
+
+lsp_log_level(Level) :-
+    set_log_level(Level).

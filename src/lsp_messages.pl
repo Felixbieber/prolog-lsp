@@ -8,6 +8,7 @@
 :- use_module(library(lists)).
 :- use_module('../src/lsp_handlers', [retrieve_handler/2]).
 :- use_module('../src/lsp_dispatch', [dispatch_request/3, dispatch_notification/2, dispatch_response/3]).
+:- use_module('../src/lsp_logging', [log_message/3]).
 
 :- dynamic is_initialized/0.
 :- dynamic is_shutdown/0.
@@ -30,6 +31,7 @@
 % an error message
 
 process_message(json(Message), Reply) :-
+    log_message('Processing message...~n', [], 4),
     (
         is_initialized
     ->
@@ -55,6 +57,7 @@ handle_initialized(Message, Reply) :-
     (
         Method == 'exit'
     ->
+        log_message('Exit message received.~n', [], 3),
         Reply = exit
     ;
         ( is_shutdown ; Method == 'shutdown' )
@@ -84,11 +87,14 @@ handle_uninitialized(Message, Reply) :-
     ),
     handle_uninitialized(Method, Message, Reply).
 handle_uninitialized('initialize', Message, Reply) :-
+    log_message('Initializing Server...~n', [], 4),
     process_request(Message, Reply),
     assertz(is_initialized).
 handle_uninitialized('exit', _, Reply) :-
+    log_message('Exit message received.~n', [], 3),
     Reply = exit.
 handle_uninitialized(_, Message, Reply) :-
+    log_message('Invalid pre-initialization message received.~n', [], 3),
     (
         member(id=number(_), Message)
     ->
@@ -107,11 +113,13 @@ handle_uninitialized(_, Message, Reply) :-
 
 handle_shutdown('shutdown', Message, Reply) :-
     !,
+    log_message('Shutdown message received.~n', [], 3),
     build_response(Message, @(null), Reply),
     assertz(is_shutdown),
     delete(Message, id=number(_), Newmessage),
     route_message(Newmessage, _).
 handle_shutdown(_, Message, Reply) :-
+    log_message('Invalid post-shutdown message received.~n', [], 3),
     (
         member(id=number(_), Message)
     ->
@@ -127,6 +135,7 @@ handle_shutdown(_, Message, Reply) :-
 % and calls the corresponding predicate
 
 route_message(Message, Reply) :-
+    log_message('routing received Message to the corresponding predicate...~n', [], 4),
     (
         member(method=string(Method), Message),
         sub_atom(Method, 0, 2, _, '$/')
@@ -149,6 +158,7 @@ route_message(Message, Reply) :-
 
 process_request(Message, Reply) :-
     member(method=string(Method), Message),
+    log_message('processing ~w request...~n', [Method], 4),
     (
         retrieve_handler(Method, Handler)
     ->
@@ -187,6 +197,7 @@ process_request(Message, Reply) :-
 
 process_notification(Message) :-
     member(method=string(Method), Message),
+    log_message('processing ~w notification...~n', [Method], 4),
     (
         retrieve_handler(Method, Handler)
     ->
@@ -210,6 +221,7 @@ process_notification(Message) :-
 % or an error() wrapper
 
 process_client_response(Message) :-
+    log_message('processing client response...~n', [], 4),
     (
         retrieve_handler('response', Handler)
     ->
@@ -232,6 +244,7 @@ process_client_response(Message) :-
 % if Message is a notification -> Reply is 'ignore'
 
 process_special_message(Message, Reply) :-
+    log_message('processing special message...~n', [], 4),
     (
         member(id=number(_), Message)
     ->

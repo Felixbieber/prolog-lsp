@@ -3,8 +3,10 @@
              [read_message/1, read_message/2, send_message/1, send_message/2]
          ).
 
+:- use_module('../src/lsp_logging', [log_message/3]).
 :- use_module('../deps/json_parser', [json_write/2, json_parse/2]).
 :- use_module('../src/lsp_utils', [utf8_bytes_to_codes/2, utf8_codes_to_bytes/2]).
+:- use_module(library(lists)).
 
 :- set_prolog_flag(double_quotes, codes).
 
@@ -20,6 +22,7 @@
 % Stream and converts it to UTF-8 Code 
 
 read_message(Message) :-
+    log_message('Waiting for a message...~n', [], 4),
     current_input(Stream),
     read_message(Stream, Message).
 
@@ -73,13 +76,13 @@ skip_to_length(_, [New | Rest], Cut) :-
 % amount of bytes from Stream
 
 read_length(Stream, Length, Json) :-
-    read_length(Stream, Length, [], Json).
+    read_length(Stream, Length, [], Reversedjson),
+    reverse(Reversedjson, Json).
 read_length(_, 0, Cur, Cur).
 read_length(Stream, Length, Cur, Json) :-
     get_byte(Stream, Code),
-    append(Cur, [Code], New),
     NewLength is Length - 1,
-    read_length(Stream, NewLength, New, Json).
+    read_length(Stream, NewLength, [Code | Cur], Json).
 
 % ----------
 
@@ -91,12 +94,14 @@ read_length(Stream, Length, Cur, Json) :-
 % the message via Stream
 
 send_message(Message) :-
+    log_message('Sending message to the client...~n', [], 4),
     current_output(Stream),
     utf8_codes_to_bytes(Message, NewMessage),
     send_message(NewMessage, Stream).
 send_message(Message, Stream) :-
     create_json(Message, Reply),
-    write_message(Reply, Stream).
+    write_message(Reply, Stream),
+    flush_output(Stream).
 
 % write_message(+Messgae, +Stream)
 %
