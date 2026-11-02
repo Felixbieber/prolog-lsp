@@ -44,7 +44,7 @@ log_message(Message, Args, Level) :-
 % send_log(+Message, +Args, +Level)
 %
 % Sends a log message containing Message, Args
-% and Level to the client
+% and Level to the client via window/logMessage
 
 send_log(Message, Args, Level) :-
     format_to_codes(Message, Args, Codes),

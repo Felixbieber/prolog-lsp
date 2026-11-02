@@ -12,8 +12,7 @@
                             ]).
 
 % Tests for process_message/2. Tests also use
-% register_handler/2 and retrieve_handler/2
-% from src/lsp_handlers.pl
+% register_handler/2 from src/lsp_handlers.pl
 
 %% run_tests_messages
 %
@@ -26,6 +25,7 @@ run_tests_messages :-
     test_client_response,
     test_special_message,
     test_request,
+    test_error,
     test_failed_handler,
     test_missing_handler,
     test_shutdown,
@@ -159,6 +159,31 @@ test_request :-
 
 hovermethod(_, Reply) :-
     Reply = string(answer).
+
+
+% test_error
+%
+% tests whether process_message/2 functions correctly
+% when the handler returns an error message
+
+test_error :-
+    expected_error(json([
+                           code=number(-32603),
+                           message=string('Errormessage')
+                       ]), Expected),
+    testmessage(string(testmethod), Testmessage),
+    register_handler(testmethod, testmethod_error),
+    process_message(Testmessage, Reply),
+    Reply == Expected,
+    write('test handler sends error: success'),
+    nl.
+
+% testmethod_error(_, -Reply)
+%
+% auxiliary function for test_error
+
+testmethod_error(_, Reply) :-
+    Reply = error(-32603, 'Errormessage').
 
 
 % test_failed_handler

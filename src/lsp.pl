@@ -6,7 +6,9 @@
               lsp_send_request/3,
               lsp_send_notification/2,
               lsp_log/3,
-              lsp_log_level/1
+              lsp_log_level/1,
+              lsp_activate_document_sync/0,
+              lsp_get_document/3
               ]
          ).
 
@@ -31,6 +33,11 @@
 :- use_module('../src/lsp_logging', [
                                    log_message/3,
                                    set_log_level/1
+                               ]).
+
+:- use_module('../src/lsp_documents', [
+                                   activate_sync/0,
+                                   get_document/3
                                ]).
 
 % module containing all API predicates
@@ -122,3 +129,28 @@ lsp_log(Message, Args, Level) :-
 
 lsp_log_level(Level) :-
     set_log_level(Level).
+
+
+%% lsp_activate_document_sync
+%
+% Activates the librarys document synchronization.
+% Uses full sync.
+% If not activated, the Server must register handlers for
+% the document synchronization methods 'textDocument/didOpen',
+% 'textDocument/didChange' and 'textDocument/didClose'.
+
+lsp_activate_document_sync :-
+    activate_sync.
+
+
+%% lsp_get_document(+Uri, -Version, -Text)
+%
+% Retrieves the Version and Text of the Document associated with
+% Uri. 
+% If no document with Uri can be found, Version is set to -1 and
+% Text to 'Document not found'.
+% Only works if document_sync has been activated. Otherwise, Version
+% is set to -2 and Text to 'Document sync is not activated'.
+
+lsp_get_document(Uri, Version, Text) :-
+    get_document(Uri, Version, Text).

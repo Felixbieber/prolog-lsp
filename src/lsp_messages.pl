@@ -172,7 +172,13 @@ process_request(Message, Reply) :-
         (
             dispatch_request(Handler, Params, Rawreply)
         ->
-            build_response(Message, Rawreply, Reply)
+            (
+                Rawreply = error(Code, Errormessage)
+            ->
+                build_error(Message, Code, Errormessage, Reply)
+            ;
+                build_response(Message, Rawreply, Reply)
+            )
         ;
             build_error(
                        Message,
