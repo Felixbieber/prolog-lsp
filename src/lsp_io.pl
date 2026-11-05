@@ -58,7 +58,8 @@ read_header(Stream, Code, Cur, Header) :-
 extract_length([New | Rest], Length) :-
     % extracts the length from the header
     skip_to_length(New, Rest, Cut),
-    number_codes(Length, Cut).
+    extract_digits(Cut, Lengthcodes),
+    number_codes(Length, Lengthcodes).
 
 % skip_to_length(+First, +Rest, -Cut)
 %
@@ -69,6 +70,22 @@ extract_length([New | Rest], Length) :-
 skip_to_length(32, Rest, Rest) :- !.    % 32 is ASCII for space
 skip_to_length(_, [New | Rest], Cut) :-
     skip_to_length(New, Rest, Cut).
+
+% extract_digits(+Header, -Digits)
+%
+% Header is the part of the header startintg with
+% the number of the content length. Digits includes all
+% digits that follow.
+% This predicate makes sure that only the digits are
+% extracted, even if the header includes the optional
+% content type as as well.
+
+extract_digits([First | Rest], [First | Numbers]) :-
+    First >= 48,
+    First =< 57,
+    !,
+    extract_digits(Rest, Numbers).
+extract_digits([], []).
 
 % read_length(+Stream, +Length, -Json)
 %

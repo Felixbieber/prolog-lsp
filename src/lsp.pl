@@ -69,6 +69,9 @@ lsp_start :-
 % If Method is a notification -> predicate_name(+Params) 
 % Params is given as a list of parameters with type wrappers
 % (example: [key=string(value),key2=number(value2)])
+% Reply is automatically inserted into a json Reply in the
+% result field (result=Reply) and must have a type wrapper
+% (e.g. number(), string(), json([key=wrapper(value),...]), array()).
 
 lsp_register_handler(Method, Predicate) :-
     register_handler(Method, Predicate).
