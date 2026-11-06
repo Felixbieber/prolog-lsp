@@ -2,7 +2,8 @@
              lsp_messages,
              [process_message/2,
               build_notification/3,
-              build_request/4]
+              build_request/4,
+              send_message_check/0]
          ).
 
 :- use_module(library(lists)).
@@ -53,6 +54,7 @@ process_message(json(Message), Reply) :-
 
 handle_initialized(Message, Reply) :-
     member(method=string(Method), Message),
+    log_message('Message with Method ~w received.~n', [Method], 3),
     !,
     (
         Method == 'exit'
@@ -81,16 +83,21 @@ handle_initialized(Message, Reply) :-
 
 handle_uninitialized(Message, Reply) :-
     (
-        member(method=string(Method), Message)
+        member(method=string(Method), Message),
+        log_message('Message with Method ~w received.~n', [Method], 3)
+    ->
+        true
     ;
         Method = 'unknown'
     ),
     handle_uninitialized(Method, Message, Reply).
 handle_uninitialized('initialize', Message, Reply) :-
+    !,
     log_message('Initializing Server...~n', [], 4),
     process_request(Message, Reply),
     assertz(is_initialized).
 handle_uninitialized('exit', _, Reply) :-
+    !,
     log_message('Exit message received.~n', [], 3),
     Reply = exit.
 handle_uninitialized(_, Message, Reply) :-
@@ -215,6 +222,8 @@ process_notification(Message) :-
             Params = []
         ),
         dispatch_notification(Handler, Params)
+    ;
+        true
     ).
 
 
@@ -329,3 +338,9 @@ build_request(Id, Method, Params, Message) :-
             params=json(Params)
         ]
     ).
+
+% ----------
+
+send_message_check :-
+    is_initialized,
+    \+ is_shutdown.

@@ -1,6 +1,12 @@
 :- module(
              lsp_handlers,
-             [register_handler/2, retrieve_handler/2, delete_handler/1, get_handler_list/1]
+             [
+                 register_handler/2,
+                 retrieve_handler/2,
+                 delete_handler/1,
+                 get_handler_list/1,
+                 register_dummy_handlers/0
+             ]
          ).
 
 :- use_module('../src/lsp_logging', [
@@ -77,4 +83,21 @@ get_handler_list(Handlers) :-
     ;
         Handlers = []
     ).
-    
+
+% ----------
+
+% dummy handlers
+
+register_dummy_handlers :-
+    register_shutdown.
+
+register_shutdown :-
+    (
+        lsp_handler('shutdown', _)
+    ->
+        true
+    ;
+        register_handler('shutdown', shutdown_handler)
+    ).
+
+shutdown_handler(_).

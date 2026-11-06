@@ -18,7 +18,8 @@
 
 :- use_module('../src/lsp_handlers', [
                                 register_handler/2,
-                                delete_handler/1
+                                delete_handler/1,
+                                register_dummy_handlers/0
                             ]).
 
 :- use_module('../src/lsp_messages', [
@@ -40,6 +41,9 @@
                                    get_document/3
                                ]).
 
+% ensures that the handler is called from the correct module
+:- meta_predicate lsp_register_handler(?, :).
+
 % module containing all API predicates
 
 % ----------
@@ -52,6 +56,7 @@ lsp_start :-
     log_message('Starting server...~n', [], 3),
     retractall(lsp_messages:is_initialized),
     retractall(lsp_messages:is_shutdown),
+    register_dummy_handlers,
     server_loop,
     format(user_error, 'Shutting down server...~n', []),
     halt(0).

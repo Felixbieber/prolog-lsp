@@ -38,7 +38,7 @@ test_read_message :-
             params=json([])
         ]
     ),
-    open('test_io_input.txt', read, Stream, [type(binary)]),
+    open('test_io_input.txt', read, Stream),
     set_input(Stream),
     read_message(Message),
     Expected == Message,
@@ -55,7 +55,7 @@ test_read_message :-
 % gets emptied or corrupted.
 
 build_test_read_file :-
-    open('test_io_input.txt', write, Stream, [type(binary)]),
+    open('test_io_input.txt', write, Stream),
     write_text("Content-Length: 58", Stream),
     put_byte(Stream, 13), put_byte(Stream, 10), 
     put_byte(Stream, 13), put_byte(Stream, 10),
@@ -78,10 +78,10 @@ write_text([First|Rest], Stream) :-
 
 test_send_message :-
     Expected = "Content-Length: 58\r\n\r\n{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}",
-    open('test_io_output.txt', write, Stream, [type(binary)]),
+    open('test_io_output.txt', write, Stream),
     send_message(json([jsonrpc=string('2.0'),id=number(1),method=string(initialize),params=json([])]), Stream),
     close(Stream),
-    open('test_io_output.txt', read, ResultStream, [type(binary)]),
+    open('test_io_output.txt', read, ResultStream),
     read_stream_to_bytes(ResultStream, Result),
     close(ResultStream),
     Expected == Result,

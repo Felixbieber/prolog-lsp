@@ -16,7 +16,6 @@
 % log_level decides which log messages will be send to the client
 % default value is 3 (Info)
 :- dynamic log_level/1.
-log_level(3).
 
 % module for logging
 
@@ -27,13 +26,20 @@ log_level(3).
 % Creates a log message out of Message and Args.
 % If Level is within the set log level, the message
 % is send to the client as well.
+% If no log level has been set it defaults to 3.
 
 log_message(Message, Args, Level) :-
     format(user_error, '[LSP LOG] ', []),
     format(user_error, Message, Args),
     nl(user_error),
     (
-        log_level(Current),
+        log_level(Value)
+    ->
+        Current = Value
+    ;
+        Current = 3
+    ),
+    (
         Level =< Current
     ->
         send_log(Message, Args, Level)
@@ -70,6 +76,8 @@ send_log(Message, Args, Level) :-
 % 2 - Warning
 % 3 - Info (Default)
 % 4 - Log
+% 5 - log messages that can not be send to the client
+% to prevent endless loops
 
 set_log_level(Level) :-
     Levels = [0,1,2,3,4],
@@ -78,4 +86,6 @@ set_log_level(Level) :-
     ->
         retractall(log_level(_)),
         assertz(log_level(Level))
+    ;
+        true
     ).

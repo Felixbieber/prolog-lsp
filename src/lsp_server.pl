@@ -39,7 +39,8 @@ server_loop :-
 
 handle_reply('exit') :-
     !,
-    log_message('Exit message received.~n', [], 3).
+    log_message('Exit message received.~n', [], 3),
+    halt(0).
 handle_reply('ignore') :-
     !,
     server_loop.

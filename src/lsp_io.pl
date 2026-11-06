@@ -5,10 +5,13 @@
 
 :- use_module('../src/lsp_logging', [log_message/3]).
 :- use_module('../deps/json_parser', [json_write/2, json_parse/2]).
-:- use_module('../src/lsp_utils', [utf8_bytes_to_codes/2, utf8_codes_to_bytes/2]).
+:- use_module('../src/lsp_messages', [send_message_check/0]).
 :- use_module(library(lists)).
 
 :- set_prolog_flag(double_quotes, codes).
+
+:- dynamic is_windows/0.
+:- dynamic os_check/0.
 
 % module for reading incoming JSON RPC messages
 % and sending JSON RPC messages back
@@ -16,7 +19,7 @@
 % ----------
 
 %% read_message(-Message)
-%% read_message(+Stream, +Message)
+%% read_message(+Stream, -Message)
 %
 % reads the next LSP-Message that is received via
 % Stream and converts it to UTF-8 Code 
@@ -25,13 +28,11 @@ read_message(Message) :-
     log_message('Waiting for a message...~n', [], 4),
     current_input(Stream),
     read_message(Stream, Message).
-
 read_message(Stream, Message) :-
     read_header(Stream, Header),
     extract_length(Header, Length),
     read_length(Stream, Length, Json),
-    utf8_bytes_to_codes(Json, Newjson),
-    json_parse(Newjson, Message).
+    json_parse(Json, Message).
 
 % read_header(+Stream, -Header)
 % 
@@ -39,27 +40,52 @@ read_message(Stream, Message) :-
 % that is sent via Stream
 
 read_header(Stream, Header) :-
-    get_byte(Stream, Byte),
-    read_header(Stream, Byte, [], Header).
-read_header(Stream, 13, Cur, Cur) :-
-    % LSP headers end with 13 10 13 10 (\r\n\r\n)
-    get_byte(Stream, 10),
-    get_byte(Stream, 13),
-    get_byte(Stream, 10).
-read_header(Stream, Code, Cur, Header) :-
-    append(Cur, [Code], New),
-    get_byte(Stream, Next),
-    read_header(Stream, Next, New, Header).
+    read_header(Stream, [], Header).
+read_header(Stream, Cur, Header) :-
+    get_code(Stream, Code),
+    append(Cur, [Code], Newcur),
+    (
+        % LSP headers end with the codes 13 10 13 10.
+        % On windows, that sequence can get auto translated to 10 10.
+        ( append(_, [13,10,13,10], Newcur) ; append(_, [10, 10], Newcur))
+    ->
+        Header = Newcur,
+        check_and_set_os(Header)
+    ;
+        read_header(Stream, Newcur, Header)
+    ).
+
+% check_and_set_os(+Header)
+%
+% checks whether windows automatic CRLF translation has
+% taken place, and if yes, the is_windows flag is set.
+% The os_check flag makes sure that this check only occurs once.
+
+check_and_set_os(_) :-
+    os_check,
+    !.
+check_and_set_os(Header) :-
+    assertz(os_check),
+    (
+        append(_, [10,10], Header)
+    ->
+        log_message('Windows CRLF translation detected.', [], 3),
+        assertz(is_windows)
+    ;
+        true
+    ).
 
 % extract_length(+ Header, -Length)
 %
 % Length is the content length specified in Header
 
-extract_length([New | Rest], Length) :-
-    % extracts the length from the header
-    skip_to_length(New, Rest, Cut),
-    extract_digits(Cut, Lengthcodes),
-    number_codes(Length, Lengthcodes).
+extract_length(HeaderCodes, Length) :-
+    atom_codes('Content-Length: ', SearchCodes),
+    append(_, Rest1, HeaderCodes),
+    append(SearchCodes, Rest2, Rest1),
+    extract_digits(Rest2, Lengthcodes),
+    number_codes(Length, Lengthcodes),
+    !.
 
 % skip_to_length(+First, +Rest, -Cut)
 %
@@ -85,7 +111,7 @@ extract_digits([First | Rest], [First | Numbers]) :-
     First =< 57,
     !,
     extract_digits(Rest, Numbers).
-extract_digits([], []).
+extract_digits(_, []).
 
 % read_length(+Stream, +Length, -Json)
 %
@@ -97,9 +123,27 @@ read_length(Stream, Length, Json) :-
     reverse(Reversedjson, Json).
 read_length(_, 0, Cur, Cur).
 read_length(Stream, Length, Cur, Json) :-
-    get_byte(Stream, Code),
-    NewLength is Length - 1,
+    get_code(Stream, Code),
+    char_byte_size(Code, Bytesize),
+    NewLength is Length - Bytesize,
     read_length(Stream, NewLength, [Code | Cur], Json).
+
+% char_byte_size(+Code, -Bytesize)
+%
+% Code is a Unicode/UTF-8 Code, Bytesize is
+% the number of bytes that Code takes up.
+
+char_byte_size(Code, 1) :-
+    Code =< 127,
+    !.
+char_byte_size(Code, 2) :-
+    Code =< 2047,
+    !.
+char_byte_size(Code, 3) :-
+    Code =< 65535,
+    !.
+char_byte_size(Code, 4) :-
+    Code > 65535.
 
 % ----------
 
@@ -111,10 +155,15 @@ read_length(Stream, Length, Cur, Json) :-
 % the message via Stream
 
 send_message(Message) :-
-    log_message('Sending message to the client...~n', [], 4),
-    current_output(Stream),
-    utf8_codes_to_bytes(Message, NewMessage),
-    send_message(NewMessage, Stream).
+    (
+        send_message_check
+    ->
+        log_message('Sending message to the client...~n', [], 5),
+        current_output(Stream),
+        send_message(Message, Stream)
+    ;
+        true
+    ).
 send_message(Message, Stream) :-
     create_json(Message, Reply),
     write_message(Reply, Stream),
@@ -126,7 +175,7 @@ send_message(Message, Stream) :-
 
 write_message([],_):- !.
 write_message([First|Rest], Stream) :-
-    put_byte(Stream, First),
+    put_code(Stream, First),
     write_message(Rest, Stream).
 
 % create_json(+Message, -Reply)
@@ -135,16 +184,34 @@ write_message([First|Rest], Stream) :-
 
 create_json(Message, Reply) :-
     json_write(Message, Json),
-    length(Json, Length),
+    get_byte_length(Json, Length),
     number_codes(Length, Lengthcode),
     build_message(Lengthcode, Json, Reply).
+
+get_byte_length(Codes, Bytelength) :-
+    get_byte_length(Codes, 0, Bytelength).
+get_byte_length([], Cur, Cur).
+get_byte_length([Code|Rest], Cur, Bytelength) :-
+    char_byte_size(Code, Size),
+    Newcur is Cur + Size,
+    get_byte_length(Rest, Newcur, Bytelength).
 
 % build_message(+Length, +Json, -Reply)
 %
 % Reply is the full LSP reply consisting of the
-% header, which includes Length, and Json
+% header, which includes Length, and Json.
+% The is_windows flag is used to determine whether
+% windows automatic CLRF translation will activate
+% after the message has been send and whether the
+% message needs to be adjusted accordingly.
 
 build_message(Length, Json, Reply) :-
     append("Content-Length: ", Length, Temp),
-    append(Temp, [13,10,13,10], Ntemp),
+    (
+        is_windows
+    ->
+        append(Temp, [10,10], Ntemp)
+    ;
+        append(Temp, [13,10,13,10], Ntemp)
+    ),
     append(Ntemp, Json, Reply).
