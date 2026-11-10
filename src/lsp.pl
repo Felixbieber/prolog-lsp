@@ -74,9 +74,12 @@ lsp_start :-
 % If Method is a notification -> predicate_name(+Params) 
 % Params is given as a list of parameters with type wrappers
 % (example: [key=string(value),key2=number(value2)])
-% Reply is automatically inserted into a json Reply in the
-% result field (result=Reply) and must have a type wrapper
+% Reply is automatically inserted into a json Reply with
+% the corresponding ID and must have a type wrapper
 % (e.g. number(), string(), json([key=wrapper(value),...]), array()).
+% Reply can also be an error with the format error(Code, Errormessage)
+% with Code being a valid errorcode and Errormessage beign the error
+% message.
 
 lsp_register_handler(Method, Predicate) :-
     register_handler(Method, Predicate).
@@ -156,9 +159,9 @@ lsp_activate_document_sync :-
 % Retrieves the Version and Text of the Document associated with
 % Uri. 
 % If no document with Uri can be found, Version is set to -1 and
-% Text to 'Document not found'.
+% Text to error('Document not found').
 % Only works if document_sync has been activated. Otherwise, Version
-% is set to -2 and Text to 'Document sync is not activated'.
+% is set to -2 and Text to error('Document sync is not activated').
 
 lsp_get_document(Uri, Version, Text) :-
     get_document(Uri, Version, Text).

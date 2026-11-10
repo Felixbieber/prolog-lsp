@@ -144,11 +144,6 @@ handle_shutdown(_, Message, Reply) :-
 route_message(Message, Reply) :-
     log_message('routing received Message to the corresponding predicate...~n', [], 4),
     (
-        member(method=string(Method), Message),
-        sub_atom(Method, 0, 2, _, '$/')
-    ->
-        process_special_message(Message, Reply)
-    ;
         member(id=number(_), Message)
     ->
         process_request(Message, Reply)
@@ -251,22 +246,6 @@ process_client_response(Message) :-
         )
     ).
 
-
-% process_special_message(Message, Reply)
-%
-% processes messages with methods staring with $/
-% if Message is a request -> Reply is an errormessage
-% if Message is a notification -> Reply is 'ignore'
-
-process_special_message(Message, Reply) :-
-    log_message('processing special message...~n', [], 4),
-    (
-        member(id=number(_), Message)
-    ->
-        build_error(Message, -32601, 'No handler registered for this method.', Reply)
-    ;
-        Reply = ignore
-    ).
 
 % build_response(+Message, +Rawreply, -Reply)
 %

@@ -73,9 +73,9 @@ handle_did_close(Params) :-
 %
 % Uses Uri to get the Version and Text of the document.
 % If no open document with Uri can be found, Version is
-% set to -1 and Text to 'Document not found'.
+% set to -1 and Text to error('Document not found').
 % If document sync is deactivated, Version is set to -2
-% and Text to 'Document sync is not activated'.
+% and Text to error('Document sync is not activated').
 
 get_document(Uri, Version, Text) :-
     (
@@ -87,10 +87,10 @@ get_document(Uri, Version, Text) :-
             true
         ;
             Version = -1,
-            Text = 'Document not found',
+            Text = error('Document not found'),
             log_message('Requested document ~w could not be found.~n', [Uri], 3)
         )
     ;
         Version = -2,
-        Text = 'Document sync is not activated'
+        Text = error('Document sync is not activated')
     ).
