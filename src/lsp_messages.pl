@@ -2,17 +2,21 @@
              lsp_messages,
              [process_message/2,
               build_notification/3,
-              build_request/4,
-              send_message_check/0]
+              build_request/5,
+              send_message_check/0,
+              reset_states/0]
          ).
 
 :- use_module(library(lists)).
 :- use_module('../src/lsp_handlers', [retrieve_handler/2]).
-:- use_module('../src/lsp_dispatch', [dispatch_request/3, dispatch_notification/2, dispatch_response/3]).
+:- use_module('../src/lsp_dispatch', [dispatch_request/3, dispatch_notification/2, dispatch_response/5]).
 :- use_module('../src/lsp_logging', [log_message/3]).
 
 :- dynamic is_initialized/0.
 :- dynamic is_shutdown/0.
+:- dynamic next_request_id/1.
+:- dynamic pending_request/3.
+
 
 % module for processing LSP-Messages
 
@@ -190,6 +194,7 @@ process_request(Message, Reply) :-
                    )
         )
     ;
+        log_message('No handler registered for method ~w.~n', [Method], 3),
         build_error(
                        Message,
                        -32601,
@@ -232,18 +237,27 @@ process_notification(Message) :-
 
 process_client_response(Message) :-
     log_message('processing client response...~n', [], 4),
+    member(id=number(Id), Message),
     (
-        retrieve_handler('response', Handler)
+        retract(pending_request(Id, Method, Context))
     ->
-        member(id=number(Id), Message),
+        log_message('Answer received for request with ID ~w.~n', [Id], 3),
         (
-            member(result=Response, Message)
+            retrieve_handler('response', Handler)
         ->
-            dispatch_response(Handler, Id, result(Response))
+            (
+                member(result=Response, Message)
+            ->
+                dispatch_response(Handler, Id, Method, Context, result(Response))
+            ;
+                member(error=Error, Message),
+                dispatch_response(Handler, Id, Method, Context, error(Error))
+            )
         ;
-            member(error=Error, Message),
-            dispatch_response(Handler, Id, error(Error))
+            log_message('No response handler registered.~n', [], 3)
         )
+    ;
+        log_message('Answer received for request with ID ~w, but no corresponding request was found.~n', [Id], 3)
     ).
 
 
@@ -308,18 +322,27 @@ build_notification(Method, Params, Message) :-
 %
 % Message is a request containing Id, Method and Params
 
-build_request(Id, Method, Params, Message) :-
-    Message = json(
-        [
-            jsonrpc=string('2.0'),
-            id=number(Id),
-            method=string(Method),
-            params=json(Params)
-        ]
-    ).
-
+build_request(Method, Params, Currentid, Context, Message) :-
+    retract(next_request_id(Currentid)),
+    Nextid is Currentid + 1,
+    assertz(next_request_id(Nextid)),
+    assertz(pending_request(Currentid, Method, Context)),
+    Message = json([
+        jsonrpc=string('2.0'),
+        id=number(Currentid),
+        method=string(Method),
+        params=Params
+    ]).
+    
 % ----------
 
 send_message_check :-
     is_initialized,
     \+ is_shutdown.
+
+reset_states :-
+    retractall(is_initialized),
+    retractall(is_shutdown),
+    retractall(next_request_id(_)),
+    retractall(pending_request(_,_,_)),
+    assertz(next_request_id(100)).

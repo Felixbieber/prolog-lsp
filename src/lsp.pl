@@ -3,7 +3,7 @@
              [lsp_start/0,
               lsp_register_handler/2,
               lsp_delete_handler/1,
-              lsp_send_request/3,
+              lsp_send_request/4,
               lsp_send_notification/2,
               lsp_log/3,
               lsp_log_level/1,
@@ -24,11 +24,13 @@
 
 :- use_module('../src/lsp_messages', [
                                    build_notification/3,
-                                   build_request/4
+                                   build_request/5,
+                                   reset_states/0
                                ]).
 
 :- use_module('../src/lsp_io', [
-                                   send_message/1
+                                   send_message/1,
+                                   detect_os/0
                                ]).
 
 :- use_module('../src/lsp_logging', [
@@ -54,8 +56,8 @@
 
 lsp_start :-
     log_message('Starting server...~n', [], 3),
-    retractall(lsp_messages:is_initialized),
-    retractall(lsp_messages:is_shutdown),
+    detect_os,
+    reset_states,
     register_dummy_handlers,
     server_loop,
     format(user_error, 'Shutting down server...~n', []),
@@ -71,15 +73,24 @@ lsp_start :-
 % format:
 % If Method is a request -> predicate_name(+Params, -Reply),
 % where reply must have a type wrapper
-% If Method is a notification -> predicate_name(+Params) 
-% Params is given as a list of parameters with type wrappers
-% (example: [key=string(value),key2=number(value2)])
 % Reply is automatically inserted into a json Reply with
 % the corresponding ID and must have a type wrapper
 % (e.g. number(), string(), json([key=wrapper(value),...]), array()).
 % Reply can also be an error with the format error(Code, Errormessage)
 % with Code being a valid errorcode and Errormessage beign the error
 % message.
+% If Method is a notification -> predicate_name(+Params)
+% If the Server intends to send requests to the client, a 
+% handler for the method 'response' must be registered, to
+% which the cleints responses will be automatically dispatched.
+% This handler mus have the following format: 
+% prediacte_name(+Id, +Method, +Context, +Response), where Id is
+% the ID that was created by the lsp_send_request call, Method is
+% the method of the request, Context the additional information
+% that was sent with lsp_send_request, and Response is the clients response
+% either with an error() or a result() wrapper
+% Params is given as a list of parameters with type wrappers
+% (example: [key=string(value),key2=number(value2)])
 
 lsp_register_handler(Method, Predicate) :-
     register_handler(Method, Predicate).
@@ -92,14 +103,18 @@ lsp_delete_handler(Method) :-
     delete_handler(Method).
 
 
-%% lsp_send_request(+Id, +Method, +Params)
+%% lsp_send_request(+Method, +Params, +Context, -Id)
 %
-% sends a request that includes Id, Method and Params to the
-% client. Params must be a list and include type wrappers.
+% sends a request that includes Method and Params to the
+% client. Context is additional information the Server can
+% add that will be send to the handler when the response is
+% being processed. Id is automatically created and send back
+% to the caller.
+% Params must be a list and include type wrappers.
 % Example:
-% lsp_send_request(42, methodname, [key=string(value)])
-lsp_send_request(Id, Method, Params) :-
-    build_request(Id, Method, Params, Message),
+% lsp_send_request(methodname, [key=string(value)], false, Id)
+lsp_send_request(Method, Params, Context, Id) :-
+    build_request(Method, Params, Id, Context, Message),
     send_message(Message).
 
 %% lsp_send_notification(+Method, +Params)

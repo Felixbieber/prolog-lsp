@@ -1,13 +1,13 @@
 :- module(
              lsp_dispatch,
-             [dispatch_request/3, dispatch_notification/2, dispatch_response/3]
+             [dispatch_request/3, dispatch_notification/2, dispatch_response/5]
          ).
 
 :- use_module('../src/lsp_logging', [
                                    log_message/3
                                ]).
 
-:- meta_predicate dispatch_request(2, ?, ?), dispatch_notification(1, ?), dispatch_response(2, ?, ?).
+:- meta_predicate dispatch_request(2, ?, ?), dispatch_notification(1, ?), dispatch_response(4, ?, ?, ?, ?).
 
 % module for dispatching calls to the right handlers
 
@@ -32,10 +32,10 @@ dispatch_notification(Handler, Params) :-
     call(Handler, Params).
 
 
-%% dispatch_response(+Handler, +Id, +Response)
+%% dispatch_response(+Handler, +Id, +Method, +Context, +Response)
 %
-% calls Handler with with Id and Response
+% calls Handler with with Id, Method, Context and Response
 
-dispatch_response(Handler, Id, Response) :-
+dispatch_response(Handler, Id, Method, Context, Response) :-
     log_message('Dispatching response to ~w ...~n', [Handler], 4),
-    call(Handler, Id, Response).
+    call(Handler, Id, Method, Context, Response).

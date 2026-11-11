@@ -1,6 +1,6 @@
 :- module(
              lsp_io,
-             [read_message/1, read_message/2, send_message/1, send_message/2]
+             [read_message/1, read_message/2, send_message/1, send_message/2, detect_os/0]
          ).
 
 :- use_module('../src/lsp_logging', [log_message/3]).
@@ -49,31 +49,11 @@ read_header(Stream, Cur, Header) :-
         % On windows, that sequence can get auto translated to 10 10.
         ( append(_, [13,10,13,10], Newcur) ; append(_, [10, 10], Newcur))
     ->
-        Header = Newcur,
-        check_and_set_os(Header)
+        Header = Newcur
     ;
         read_header(Stream, Newcur, Header)
     ).
 
-% check_and_set_os(+Header)
-%
-% checks whether windows automatic CRLF translation has
-% taken place, and if yes, the is_windows flag is set.
-% The os_check flag makes sure that this check only occurs once.
-
-check_and_set_os(_) :-
-    os_check,
-    !.
-check_and_set_os(Header) :-
-    assertz(os_check),
-    (
-        append(_, [10,10], Header)
-    ->
-        log_message('Windows CRLF translation detected.', [], 3),
-        assertz(is_windows)
-    ;
-        true
-    ).
 
 % extract_length(+ Header, -Length)
 %
@@ -215,3 +195,22 @@ build_message(Length, Json, Reply) :-
         append(Temp, [13,10,13,10], Ntemp)
     ),
     append(Ntemp, Json, Reply).
+
+% ----------
+
+%% detect_os
+%
+% Checks whether Prolog is running on Windows or not.
+% On Windows, outgoing messages have to be build slightly
+% differently.
+
+detect_os :-
+    prolog_flag(host_type, Hosttype),
+    (
+        sub_atom(Hosttype, _, _, _, 'win32')
+    ->
+        assertz(is_windows),
+        log_message('Windows detected.~n', [], 3)
+    ;
+        log_message('OS is not Windows.~n', [], 3)
+    ).
