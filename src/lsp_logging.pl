@@ -13,7 +13,7 @@
 
 :- use_module(library(codesio), [format_to_codes/3]).
 
-% log_level decides which log messages will be send to the client
+% log_level decides which log messages will be sent to the client
 % default value is 3 (Info)
 :- dynamic log_level/1.
 
@@ -21,11 +21,11 @@
 
 % ----------
 
-%% lsp_log(+Message, +Args, +Level)
+%% log_message(+Message, +Args, +Level)
 %
 % Creates a log message out of Message and Args.
 % If Level is within the set log level, the message
-% is send to the client as well.
+% is sent to the client as well.
 % If no log level has been set it defaults to 3.
 
 log_message(Message, Args, Level) :-
@@ -37,6 +37,7 @@ log_message(Message, Args, Level) :-
     ->
         Current = Value
     ;
+        % the default log level is 3
         Current = 3
     ),
     (
@@ -56,28 +57,28 @@ send_log(Message, Args, Level) :-
     format_to_codes(Message, Args, Codes),
     atom_codes(Messagetext, Codes),
     build_notification(
-                         'window/logMessage',
-                         [
-                             type=number(Level),
-                             message=string(Messagetext)
-                         ],
-                         Logmessage
-                      ),
+        'window/logMessage',
+        [
+            type=number(Level),
+            message=string(Messagetext)
+        ],
+        Logmessage
+    ),
     send_message(Logmessage).
 
 %% set_log_level(+Level)
 %
 % Sets the current log level to Level.
 % Only messages within the current level are
-% send to the client.
+% sent to the client.
 % Levels are:
 % 0 - None
 % 1 - Error
 % 2 - Warning
 % 3 - Info (Default)
 % 4 - Log
-% 5 - log messages that can not be send to the client
-% to prevent endless loops
+% 5 - log messages that can not be sent to the client
+% to prevent infinite loops
 
 set_log_level(Level) :-
     Levels = [0,1,2,3,4],

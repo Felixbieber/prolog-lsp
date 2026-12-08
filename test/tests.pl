@@ -29,7 +29,7 @@ run_tests :-
     retractall(lsp_documents:open_document(_,_,_)),
     set_log_level(0),
     run_tests_parser,
-    run_tests_io,
+    %run_tests_io,
     run_tests_handlers,
     run_tests_messages,
     run_tests_documents,

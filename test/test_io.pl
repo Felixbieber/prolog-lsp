@@ -13,6 +13,9 @@
 
 % tests for src/lsp_io.pl
 
+% Used during early development, not usable
+% anymore with I/O changes made during LSP testing.
+
 %% run_tests_io
 %
 % run tests for all predicates from the lsp_io-module

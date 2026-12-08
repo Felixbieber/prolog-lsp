@@ -97,7 +97,7 @@ handle_uninitialized(Message, Reply) :-
     handle_uninitialized(Method, Message, Reply).
 handle_uninitialized('initialize', Message, Reply) :-
     !,
-    log_message('Initializing Server...~n', [], 4),
+    log_message('Initializing Server...~n', [], 3),
     process_request(Message, Reply),
     assertz(is_initialized).
 handle_uninitialized('exit', _, Reply) :-
@@ -105,7 +105,7 @@ handle_uninitialized('exit', _, Reply) :-
     log_message('Exit message received.~n', [], 3),
     Reply = exit.
 handle_uninitialized(_, Message, Reply) :-
-    log_message('Invalid pre-initialization message received.~n', [], 3),
+    log_message('Invalid pre-initialization message received.~n', [], 2),
     (
         member(id=number(_), Message)
     ->
@@ -116,7 +116,10 @@ handle_uninitialized(_, Message, Reply) :-
 
 % handle_shutdown(+Method, +Message, -Reply)
 %
-% if Method is 'shutdown' -> Reply is response with null
+% if Method is 'shutdown' -> Reply is response with null.
+% Since the response to the 'shutdown' request is always
+% the same, the response is created automatically and the
+% request is subsequently handled as a notification.
 % if Method is any other method and Message is a request
 % -> Reply is error message
 % if Method is any other method and Message is a notification
@@ -130,7 +133,7 @@ handle_shutdown('shutdown', Message, Reply) :-
     delete(Message, id=number(_), Newmessage),
     route_message(Newmessage, _).
 handle_shutdown(_, Message, Reply) :-
-    log_message('Invalid post-shutdown message received.~n', [], 3),
+    log_message('Invalid post-shutdown message received.~n', [], 2),
     (
         member(id=number(_), Message)
     ->
@@ -141,9 +144,9 @@ handle_shutdown(_, Message, Reply) :-
 
 % route_message(+Message, -Reply)
 %
-% checks whether Message is a request,
-% a notification or a special message
-% and calls the corresponding predicate
+% checks whether Message is a request or
+% a notification and calls the corresponding
+% predicate
 
 route_message(Message, Reply) :-
     log_message('routing received Message to the corresponding predicate...~n', [], 4),
@@ -159,8 +162,11 @@ route_message(Message, Reply) :-
 % process_request(+Message, -Reply)
 %
 % calls the handler associated with the
-% method from Message, Reply is either
-% a regular response or an error message
+% method from Message. If the request
+% does not include parameters, the handler
+% will be called with Params as an empty list.
+% Reply is either a regular response or an
+% error message.
 
 process_request(Message, Reply) :-
     member(method=string(Method), Message),
@@ -194,7 +200,7 @@ process_request(Message, Reply) :-
                    )
         )
     ;
-        log_message('No handler registered for method ~w.~n', [Method], 3),
+        log_message('No handler registered for method ~w.~n', [Method], 2),
         build_error(
                        Message,
                        -32601,
@@ -254,16 +260,16 @@ process_client_response(Message) :-
                 dispatch_response(Handler, Id, Method, Context, error(Error))
             )
         ;
-            log_message('No response handler registered.~n', [], 3)
+            log_message('No response handler registered.~n', [], 2)
         )
     ;
-        log_message('Answer received for request with ID ~w, but no corresponding request was found.~n', [Id], 3)
+        log_message('Answer received for request with ID ~w, but no corresponding request was found.~n', [Id], 2)
     ).
 
 
 % build_response(+Message, +Rawreply, -Reply)
 %
-% Reply is the Response to Message with
+% Reply is the response to Message with
 % Rawreply as the result
 
 build_response(Message, Rawreply, Reply) :-
@@ -287,8 +293,8 @@ build_error(Message, Code, Errormessage, Reply) :-
     member(id=number(Id), Message),
     Errorresponse = json(
         [
-                code=number(Code),
-                message=string(Errormessage)
+            code=number(Code),
+            message=string(Errormessage)
         ]
     ),
     Reply = json(
@@ -302,12 +308,20 @@ build_error(Message, Code, Errormessage, Reply) :-
 
 % ----------
 
-% processing messages to be send to the client
+% processing messages to be sent to the client
 
 %% build_notification(+Method, +Params, -Message)
 %
 % Message is a notification containing Method and Params
 
+build_notification(Method, [], Message) :-
+    Message = json(
+        [
+            jsonrpc=string('2.0'),
+            method=string(Method)
+        ]
+    ),
+    !.
 build_notification(Method, Params, Message) :-
     Message = json(
         [
@@ -322,6 +336,17 @@ build_notification(Method, Params, Message) :-
 %
 % Message is a request containing Id, Method and Params
 
+build_request(Method, [], Currentid, Context, Message) :-
+    retract(next_request_id(Currentid)),
+    Nextid is Currentid + 1,
+    assertz(next_request_id(Nextid)),
+    assertz(pending_request(Currentid, Method, Context)),
+    Message = json([
+        jsonrpc=string('2.0'),
+        id=number(Currentid),
+        method=string(Method)
+    ]),
+    !.
 build_request(Method, Params, Currentid, Context, Message) :-
     retract(next_request_id(Currentid)),
     Nextid is Currentid + 1,
@@ -336,9 +361,19 @@ build_request(Method, Params, Currentid, Context, Message) :-
     
 % ----------
 
+%% send_message_check
+%
+% checks whether the server is in an appropriate
+% state to send messages to the client.
+
 send_message_check :-
     is_initialized,
     \+ is_shutdown.
+
+
+%% reset_states
+%
+% resets all states
 
 reset_states :-
     retractall(is_initialized),

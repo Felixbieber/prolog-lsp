@@ -1,6 +1,6 @@
 :- module(
              lsp_io,
-             [read_message/1, read_message/2, send_message/1, send_message/2, detect_os/0]
+             [read_message/1, send_message/1, detect_os/0]
          ).
 
 :- use_module('../src/lsp_logging', [log_message/3]).
@@ -11,7 +11,6 @@
 :- set_prolog_flag(double_quotes, codes).
 
 :- dynamic is_windows/0.
-:- dynamic os_check/0.
 
 % module for reading incoming JSON RPC messages
 % and sending JSON RPC messages back
@@ -19,16 +18,13 @@
 % ----------
 
 %% read_message(-Message)
-%% read_message(+Stream, -Message)
 %
 % reads the next LSP-Message that is received via
-% Stream and converts it to UTF-8 Code 
+% the input stream
 
 read_message(Message) :-
     log_message('Waiting for a message...~n', [], 4),
     current_input(Stream),
-    read_message(Stream, Message).
-read_message(Stream, Message) :-
     read_header(Stream, Header),
     extract_length(Header, Length),
     read_length(Stream, Length, Json),
@@ -46,7 +42,7 @@ read_header(Stream, Cur, Header) :-
     append(Cur, [Code], Newcur),
     (
         % LSP headers end with the codes 13 10 13 10.
-        % On windows, that sequence can get auto translated to 10 10.
+        % That sequence can get auto translated to 10 10.
         ( append(_, [13,10,13,10], Newcur) ; append(_, [10, 10], Newcur))
     ->
         Header = Newcur
@@ -55,27 +51,19 @@ read_header(Stream, Cur, Header) :-
     ).
 
 
-% extract_length(+ Header, -Length)
+% extract_length(+Header, -Length)
 %
 % Length is the content length specified in Header
 
 extract_length(HeaderCodes, Length) :-
     atom_codes('Content-Length: ', SearchCodes),
+    % The protocol does not guarantee that Content-Length
+    % is the first part of the header
     append(_, Rest1, HeaderCodes),
     append(SearchCodes, Rest2, Rest1),
     extract_digits(Rest2, Lengthcodes),
     number_codes(Length, Lengthcodes),
     !.
-
-% skip_to_length(+First, +Rest, -Cut)
-%
-% First is the first symbol of the Header,
-% Rest contains the remaining Symbols,
-% Cut contains the length
-
-skip_to_length(32, Rest, Rest) :- !.    % 32 is ASCII for space
-skip_to_length(_, [New | Rest], Cut) :-
-    skip_to_length(New, Rest, Cut).
 
 % extract_digits(+Header, -Digits)
 %
@@ -128,26 +116,46 @@ char_byte_size(Code, 4) :-
 % ----------
 
 %% send_message(+Message)
-%% send_message(+Message, +Stream)
 %
-% converts Message into utf-8 bytes,
+% checks whether the Message can be
+% sent to the client,
+% converts Message into JSON format,
 % creates the LSP-header and sends
-% the message via Stream
+% the message via the output stream
 
 send_message(Message) :-
     (
-        send_message_check
+        can_send_message(Message)
     ->
         log_message('Sending message to the client...~n', [], 5),
         current_output(Stream),
-        send_message(Message, Stream)
+        create_json(Message, Reply),
+        write_message(Reply, Stream),
+        flush_output(Stream)
     ;
-        true
+        log_message('Message ~w could not be sent to the client due to invalid server state.~n', [Message], 5)
     ).
-send_message(Message, Stream) :-
-    create_json(Message, Reply),
-    write_message(Reply, Stream),
-    flush_output(Stream).
+
+% can_send_message(+Message)
+%
+% checks the server state and the message content
+% to determine whether it can be sent to the client
+
+can_send_message(_) :-
+    send_message_check,
+    !.
+can_send_message(json(Messagecontent)) :-
+    % LSP expects error messages if the server
+    % receives requests despite being in shutdown
+    % or uninitialized states.
+    member(error=_, Messagecontent),
+    !.
+can_send_message(json(Messagecontent)) :-
+    % When the server is in shutdown mode after receiving
+    % the shutdown request, the 'null' reply to that request
+    % must still be sent to the client
+    member(result=(@(null)), Messagecontent),
+    !.
 
 % write_message(+Messgae, +Stream)
 %
@@ -168,6 +176,11 @@ create_json(Message, Reply) :-
     number_codes(Length, Lengthcode),
     build_message(Lengthcode, Json, Reply).
 
+% get_byte_length(+Codes, -Bytelength)
+%
+% Bytelength is the size if Codes after
+% conversion into bytes
+
 get_byte_length(Codes, Bytelength) :-
     get_byte_length(Codes, 0, Bytelength).
 get_byte_length([], Cur, Cur).
@@ -182,7 +195,7 @@ get_byte_length([Code|Rest], Cur, Bytelength) :-
 % header, which includes Length, and Json.
 % The is_windows flag is used to determine whether
 % windows automatic CLRF translation will activate
-% after the message has been send and whether the
+% after the message has been sent and whether the
 % message needs to be adjusted accordingly.
 
 build_message(Length, Json, Reply) :-
@@ -201,7 +214,7 @@ build_message(Length, Json, Reply) :-
 %% detect_os
 %
 % Checks whether Prolog is running on Windows or not.
-% On Windows, outgoing messages have to be build slightly
+% On Windows, outgoing messages have to be built slightly
 % differently.
 
 detect_os :-

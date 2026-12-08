@@ -23,7 +23,7 @@
 %% server_loop
 %
 % Event-Loop that waits for messages from the client,
-% processes them, and handles the servers response
+% processes them, and handles the server's response
 
 server_loop :-
     read_message(Message),
@@ -34,7 +34,7 @@ server_loop :-
 %
 % if Reply is 'exit' -> the loop ends
 % if Reply is 'ignore' -> server_loop is called
-% Otherwise, Reply is send to the client and
+% Otherwise, Reply is sent to the client and
 % server_loop is called
 
 handle_reply('exit') :-

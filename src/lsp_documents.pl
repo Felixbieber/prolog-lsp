@@ -88,7 +88,7 @@ get_document(Uri, Version, Text) :-
         ;
             Version = -1,
             Text = error('Document not found'),
-            log_message('Requested document ~w could not be found.~n', [Uri], 3)
+            log_message('Requested document ~w could not be found.~n', [Uri], 4)
         )
     ;
         Version = -2,

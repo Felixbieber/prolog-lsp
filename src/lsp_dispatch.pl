@@ -15,7 +15,8 @@
 
 %% dispatch_request(+Handler, +Params, -Reply)
 %
-% calls Handler with Params as a list of parameters
+% Calls Handler, Params is the list of parameters,
+% Reply is the handler's reply.
 
 dispatch_request(Handler, Params, Reply) :-
     log_message('Dispatching request to ~w ...~n', [Handler], 4),
@@ -24,7 +25,7 @@ dispatch_request(Handler, Params, Reply) :-
 
 %% dispatch_notification(+Handler, +Params)
 %
-% calls Handler with Params as a list of parameters.
+% calls Handler, Params is the list of parameters.
 % notifications don't expect a response.
 
 dispatch_notification(Handler, Params) :-
