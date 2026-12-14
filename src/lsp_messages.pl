@@ -88,7 +88,7 @@ handle_initialized(Message, Reply) :-
 handle_uninitialized(Message, Reply) :-
     (
         member(method=string(Method), Message),
-        log_message('Message with Method ~w received.~n', [Method], 3)
+        log_message('Message with Method ~w received.~n', [Method], 5)
     ->
         true
     ;
@@ -97,17 +97,17 @@ handle_uninitialized(Message, Reply) :-
     handle_uninitialized(Method, Message, Reply).
 handle_uninitialized('initialize', Message, Reply) :-
     !,
-    log_message('Initializing Server...~n', [], 3),
+    log_message('Initializing Server...~n', [], 5),
     process_request(Message, Reply),
     assertz(is_initialized).
 handle_uninitialized('exit', _, Reply) :-
     !,
-    log_message('Exit message received.~n', [], 3),
+    log_message('Exit message received.~n', [], 5),
     Reply = exit.
 handle_uninitialized(_, Message, Reply) :-
-    log_message('Invalid pre-initialization message received.~n', [], 2),
+    log_message('Invalid pre-initialization message received.~n', [], 5),
     (
-        member(id=number(_), Message)
+        member(id=_, Message)
     ->
         build_error(Message, -32002, 'Server has not been initialized.', Reply)
     ;
@@ -116,26 +116,27 @@ handle_uninitialized(_, Message, Reply) :-
 
 % handle_shutdown(+Method, +Message, -Reply)
 %
-% if Method is 'shutdown' -> Reply is response with null.
+% if Method is 'shutdown' -> Reply is response with null
+% and shutdown mode is activate via is_shutdown.
 % Since the response to the 'shutdown' request is always
 % the same, the response is created automatically and the
 % request is subsequently handled as a notification.
 % if Method is any other method and Message is a request
-% -> Reply is error message
+% -> Reply is an error message
 % if Method is any other method and Message is a notification
 % -> Reply is 'ignore'
 
 handle_shutdown('shutdown', Message, Reply) :-
     !,
-    log_message('Shutdown message received.~n', [], 3),
+    log_message('Shutdown message received.~n', [], 5),
     build_response(Message, @(null), Reply),
     assertz(is_shutdown),
-    delete(Message, id=number(_), Newmessage),
+    delete(Message, id=_, Newmessage),
     route_message(Newmessage, _).
 handle_shutdown(_, Message, Reply) :-
-    log_message('Invalid post-shutdown message received.~n', [], 2),
+    log_message('Invalid post-shutdown message received.~n', [], 5),
     (
-        member(id=number(_), Message)
+        member(id=_, Message)
     ->
         build_error(Message, -32600, 'Server is already in shutdown', Reply)
     ;
@@ -151,7 +152,7 @@ handle_shutdown(_, Message, Reply) :-
 route_message(Message, Reply) :-
     log_message('routing received Message to the corresponding predicate...~n', [], 4),
     (
-        member(id=number(_), Message)
+        member(id=_, Message)
     ->
         process_request(Message, Reply)
     ;
@@ -274,11 +275,11 @@ process_client_response(Message) :-
 
 build_response(Message, Rawreply, Reply) :-
     member(jsonrpc=string(Version), Message),
-    member(id=number(Id), Message),
+    member(id=Id, Message),
     Reply = json(
         [
             jsonrpc=string(Version),
-            id=number(Id),
+            id=Id,
             result=Rawreply
         ]
     ).
@@ -290,7 +291,7 @@ build_response(Message, Rawreply, Reply) :-
 
 build_error(Message, Code, Errormessage, Reply) :-
     member(jsonrpc=string(Version), Message),
-    member(id=number(Id), Message),
+    member(id=Id, Message),
     Errorresponse = json(
         [
             code=number(Code),
@@ -300,7 +301,7 @@ build_error(Message, Code, Errormessage, Reply) :-
     Reply = json(
         [
             jsonrpc=string(Version),
-            id=number(Id),
+            id=Id,
             error=Errorresponse
         ]
     ).

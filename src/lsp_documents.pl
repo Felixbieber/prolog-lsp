@@ -16,7 +16,7 @@
 
 %% activate_sync
 %
-% activates the librarys document sync by registering
+% activates the library's document sync by registering
 % handlers for the didOpen, didChange and didClose LSP Methods
 
 activate_sync :-

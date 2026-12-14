@@ -1,6 +1,6 @@
 :- module(
              lsp_logging,
-             [log_message/3, set_log_level/1]
+             [log_message/3, set_log_level/1, activate_client_loging/0]
          ).
 
 :- use_module('../src/lsp_messages', [
@@ -16,6 +16,10 @@
 % log_level decides which log messages will be sent to the client
 % default value is 3 (Info)
 :- dynamic log_level/1.
+
+% dynamic predicate that ensures that logs are only sent to the
+% client after the server has started
+:- dynamic client_logging/0.
 
 % module for logging
 
@@ -54,17 +58,23 @@ log_message(Message, Args, Level) :-
 % and Level to the client via window/logMessage
 
 send_log(Message, Args, Level) :-
-    format_to_codes(Message, Args, Codes),
-    atom_codes(Messagetext, Codes),
-    build_notification(
-        'window/logMessage',
-        [
-            type=number(Level),
-            message=string(Messagetext)
-        ],
-        Logmessage
-    ),
-    send_message(Logmessage).
+    (
+        client_logging
+    ->
+        format_to_codes(Message, Args, Codes),
+        atom_codes(Messagetext, Codes),
+        build_notification(
+            'window/logMessage',
+            [
+                type=number(Level),
+                message=string(Messagetext)
+            ],
+            Logmessage
+        ),
+        send_message(Logmessage)
+    ;
+        true
+    ).
 
 %% set_log_level(+Level)
 %
@@ -90,3 +100,10 @@ set_log_level(Level) :-
     ;
         true
     ).
+
+%% activate_client_logging
+%
+% activates log messages being sent to the client
+
+activate_client_loging :-
+    assert(client_logging).

@@ -14,6 +14,8 @@ test/ - Unit tests for individual library modules.
 
 deps/ - Third-party dependencies (JSON parser)
 
+testserver/ - test/example server that utilizes the library
+
 ## Quick Start
 
 1. Load the API module (`lsp.pl`) in your language server.

@@ -35,7 +35,8 @@
 
 :- use_module('../src/lsp_logging', [
                                    log_message/3,
-                                   set_log_level/1
+                                   set_log_level/1,
+                                   activate_client_loging/0
                                ]).
 
 :- use_module('../src/lsp_documents', [
@@ -60,6 +61,7 @@ lsp_start :-
     detect_os,
     reset_states,
     register_dummy_handlers,
+    activate_client_loging,
     server_loop,
     log_message('Shutting down server...~n', [], 5),
     halt(0).
@@ -115,7 +117,7 @@ lsp_delete_handler(Method) :-
 %
 % sends a request that includes Method and Params to the
 % client. Context is additional information the Server can
-% add that will be send to the handler when the response is
+% add that will be sent to the handler when the response is
 % being processed. Id is automatically created and can be
 % accessed by the caller.
 % Params must be a list and include type wrappers.
@@ -146,7 +148,7 @@ lsp_send_notification(Method, Params) :-
 %
 % Creates a message out of Message and Args
 % and logs it. If Level is within the log level
-% set in lsp_log_level, the log message is send to
+% set in lsp_log_level, the log message is sent to
 % the client as well.
 
 lsp_log(Message, Args, Level) :-
@@ -156,7 +158,7 @@ lsp_log(Message, Args, Level) :-
 %
 % Sets the current log level to Level.
 % Log messages that have a log level smaller or equal to
-% Level are logged and send to the client as log messages.
+% Level are logged and sent to the client as log messages.
 % Log messages that have a log level greater than Level
 % are only logged locally.
 % Options are:
