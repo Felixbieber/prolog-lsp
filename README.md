@@ -8,13 +8,13 @@ A Language Server Protocol (LSP) framework implemented in SICStus Prolog.
 
 ## Project Structure
 
-src/ - core library modules
+`src/` - core library modules
 
-test/ - Unit tests for individual library modules.
+`test/` - Unit tests for individual library modules
 
-deps/ - Third-party dependencies (JSON parser)
+`deps/` - Third-party dependencies (JSON parser)
 
-testserver/ - test/example server that utilizes the library
+`testserver/` - test/example server that utilizes the library, see [testserver/README.md](testserver/README.md) for more
 
 ## Quick Start
 
@@ -22,7 +22,7 @@ testserver/ - test/example server that utilizes the library
 2. Register your LSP handlers (at minimum `initialize`). See [src/README.md](src/README.md) for details.
 3. Start the server loop with `lsp_start/0`.
 4. Launch the server via your LSP client using the following command, where your server's entry predicate
-replaces 'start' and your server file replaces 'my_server.pl'.
+replaces `start` and your server file replaces `my_server.pl`.
 
 ```bash
 SP_CTYPE=utf8 sicstus --noinfo --nologo -l my_server.pl --goal "start, halt."

@@ -1,4 +1,4 @@
-:- use_module('prolog-lsp/src/lsp', [
+:- use_module('../src/lsp', [
                         lsp_start/0,
                         lsp_register_handler/2,
                         lsp_delete_handler/1,
